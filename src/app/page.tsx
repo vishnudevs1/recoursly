@@ -142,7 +142,8 @@ export default async function HomePage() {
             icon={<FileText className="size-5" aria-hidden />}
             title="3. Dispute"
             text="Turn your evidence into a ready-to-send dispute letter that cites your bank's own terms."
-            badge="Coming soon"
+            href="/dispute/new"
+            cta="Start a dispute pack"
           />
         </div>
       </section>

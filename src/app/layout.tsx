@@ -17,6 +17,7 @@ export const metadata: Metadata = {
   },
   description:
     "A public scorecard ranking banks, cards and wallets on how well they protect you when an AI shopping agent buys the wrong thing, overpays or gets scammed.",
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {
