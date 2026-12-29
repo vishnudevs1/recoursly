@@ -13,6 +13,9 @@ export type Scenario = {
   policyField: CoverageField;
 };
 
+/** A "what went wrong" choice in the coverage check. No policy answer decides "Something else". */
+export type CheckReason = Omit<Scenario, "policyField"> & { policyField: CoverageField | null };
+
 /**
  * The "what went wrong" scenarios shown on each bank page, and the policy
  * answer that decides each one. Edit the wording here.
@@ -47,5 +50,23 @@ export const SCENARIOS: Scenario[] = [
     label: "Subscription trap",
     description: "Your agent signed you up for a recurring charge you didn't want.",
     policyField: "covers_merchant_disputes_for_agent_buys",
+  },
+];
+
+/** Every choice in step 2 of "Check my coverage", in the order shown. */
+export const CHECK_REASONS: CheckReason[] = [
+  ...SCENARIOS,
+  {
+    id: "unauthorized_by_me",
+    label: "I didn't authorize it",
+    description:
+      "An agent bought something without your permission, or went beyond what you allowed.",
+    policyField: "covers_unauthorized_agent",
+  },
+  {
+    id: "other",
+    label: "Something else",
+    description: "A different problem with a purchase an agent made.",
+    policyField: null,
   },
 ];

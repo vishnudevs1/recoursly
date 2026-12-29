@@ -9,9 +9,10 @@ import { GradeBadge, UnverifiedBadge } from "@/components/grade-badge";
 import { InstitutionAvatar } from "@/components/institution-avatar";
 import { ReportErrorForm } from "@/components/report-error-form";
 import { SetupNotice } from "@/components/setup-notice";
+import { SourceLine } from "@/components/source-line";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SCENARIOS } from "@/config/scenarios";
-import { getScorecard, getScorecardEntry, type VerifiedPolicy } from "@/lib/data/scorecard";
+import { getScorecard, getScorecardEntry } from "@/lib/data/scorecard";
 import { isSupabaseConfigured } from "@/lib/env";
 import { countryName, formatDate, TYPE_LABELS, UNCLEAR_ADVICE } from "@/lib/labels";
 
@@ -279,7 +280,7 @@ async function BankDetails({ params }: Pick<Props, "params">) {
           </p>
         </div>
         <Link
-          href="/check"
+          href={`/check?bank=${institution.slug}`}
           className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand px-5 font-semibold text-brand-foreground transition-colors hover:bg-brand/85"
         >
           Check my coverage
@@ -307,24 +308,5 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-1.5">{children}</dd>
     </div>
-  );
-}
-
-/** Every public policy claim carries its source link and "last verified" date. */
-function SourceLine({ policy }: { policy: VerifiedPolicy }) {
-  return (
-    <>
-      Source:{" "}
-      <a
-        href={policy.source_url ?? undefined}
-        target="_blank"
-        rel="noopener noreferrer nofollow"
-        className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4"
-      >
-        {policy.source_title}
-        <ExternalLink className="size-3" aria-hidden />
-      </a>
-      . Last verified {formatDate(policy.last_verified_at)}.
-    </>
   );
 }

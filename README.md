@@ -6,17 +6,19 @@ AI shopping agents now buy things for people. When an agent orders the wrong ite
 
 > Recoursly gives general information, not legal or financial advice, and does not sell insurance.
 
-## What works today (Phase 1)
+## What works today (Phases 1 and 2)
 
 | Page | What it does |
 | --- | --- |
 | `/` | Home page with bank search and the best and worst graded institutions |
 | `/scorecard` | Searchable, sortable table of every institution with its A to F grade |
 | `/bank/chase` (any bank) | Coverage breakdown, exact quotes, source link, "last verified" date and a "Report an error" form |
+| `/check` | "Check my coverage": three questions (which bank, what went wrong, when and how much) |
+| `/check/result` | The answer: Likely covered, Partially covered, Unlikely or Unclear, the reason, and the dispute deadline counted from the purchase date |
 | `/admin` | Private editor where you paste quotes and a source link, then mark a policy verified |
 | `/admin/submissions` | Error reports sent in by visitors |
 
-Coming in later phases: the coverage check wizard (Phase 2), the dispute letter pack (Phase 3), evidence timestamps on Base Sepolia (Phase 4) and a paid API for agents (Phase 5).
+Coming in later phases: the dispute letter pack (Phase 3, `/dispute/new` is a "coming next" page until then), evidence timestamps on Base Sepolia (Phase 4) and a paid API for agents (Phase 5).
 
 ### The "never invent a policy" rule
 
@@ -138,6 +140,18 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). If you changed `.env.local` while the site was running, stop it with `Ctrl+C` and start it again.
 
+## Getting the latest version
+
+When a new phase is ready, stop the site with `Ctrl+C`, then run these in the `recoursly` folder:
+
+```bash
+git pull --autostash
+npm install
+npm run dev
+```
+
+`npm install` only does something when new building blocks were added, so it is safe to run every time. Phase 2 needs no database step.
+
 ## Verifying your first bank
 
 1. Open [http://localhost:3000/admin](http://localhost:3000/admin) and sign in with the email and password from step 4.
@@ -149,6 +163,19 @@ Open [http://localhost:3000](http://localhost:3000). If you changed `.env.local`
 The public pages update straight away. If you added an `LLM_API_KEY`, a plain-English summary is written from your quotes when you save. To hide a policy again, untick **Mark as verified** and save.
 
 The **Public note** box is shown to visitors, so don't put private notes there.
+
+## How the coverage check decides
+
+The answer comes from fixed rules, not from the AI, so the same answers always give the same result. The rules, in order:
+
+1. **Not verified yet → Unclear.** If you haven't verified that bank's terms, the check says so and gives no deadline. It never guesses.
+2. **Start from what you verified.** Each problem maps to one of the answers you chose in `/admin`. Wrong item, overpaid and duplicate use "agent mistakes". "I didn't authorize it" uses "unauthorized purchases". Scam merchant and subscription trap use "merchant disputes". Covered → Likely covered, Partly covered → Partially covered, Not covered → Unlikely, Unclear → Unclear. "Something else" is always Unclear.
+3. **Deadline missed → Unlikely.** The deadline is the purchase date plus the dispute window you verified, counted in calendar days. With no verified window, the deadline shows as "unclear".
+4. **Agent not registered → Unlikely.** Only when the verified terms require registration. The visitor is asked "Was this agent registered?" and "No" turns a Likely or Partially covered answer into Unlikely.
+
+Nothing a visitor types is saved. Their answers travel in the page address, which is how "Edit answers" and "Start a dispute pack" keep them.
+
+These rules have automated tests in [`src/lib/coverage-check.test.ts`](src/lib/coverage-check.test.ts). Run them with `npm test`.
 
 ## Deploying to Vercel (free)
 
@@ -165,8 +192,12 @@ Every push to the `main` branch on GitHub redeploys the site automatically.
 | I want to change... | Edit this file |
 | --- | --- |
 | How grades are calculated (weights, grade cut-offs) | [`src/config/scoring.ts`](src/config/scoring.ts) |
-| The mistake types shown on each bank page | [`src/config/scenarios.ts`](src/config/scenarios.ts) |
+| The mistake types shown on each bank page and in the check | [`src/config/scenarios.ts`](src/config/scenarios.ts) |
+| The check's currencies, the "deadline is close" warning and the AI limits | [`src/config/coverage-check.ts`](src/config/coverage-check.ts) |
+| The rules behind Likely / Partially / Unlikely / Unclear | [`src/lib/coverage-check.ts`](src/lib/coverage-check.ts) |
 | How the AI writes summaries | [`src/prompts/summary.ts`](src/prompts/summary.ts) |
+| How the AI explains a coverage check | [`src/prompts/coverage-check.ts`](src/prompts/coverage-check.ts) |
+| Which logos ship with the site | [`src/config/logos.ts`](src/config/logos.ts) and `public/logos/` |
 | The disclaimer text | [`src/components/disclaimer.tsx`](src/components/disclaimer.tsx) |
 | The list of starter banks | [`supabase/seed.sql`](supabase/seed.sql) |
 
@@ -177,8 +208,15 @@ Scores are worked out when a page is shown, not stored, so a change to `scoring.
 - The AI only ever receives the institution's name, the source title and the quotes you pasted. It is told to use nothing else and to say "unclear, check with your bank" when the quotes don't answer something.
 - Summaries are only written for verified policies. If you change the quotes, the summary is rewritten. If you unverify a policy, its summary is removed.
 - Summaries are written once when you save, not on every page view, so a free-tier key is not used up by visitors. There is also a limit of 30 summaries an hour.
+- On a coverage check, the AI only adds a short explanation of the quotes under the answer. It does not decide the answer, and it is never sent the visitor's amount or purchase date. The explanation is written once per bank and problem and then reused, with limits of 20 an hour per visitor and 60 new ones an hour for the whole site. If the AI is unavailable, the result page simply shows without it.
 
 If summaries fail with a "model not found" message, set `LLM_MODEL` to a current model name from [Google's model list](https://ai.google.dev/gemini-api/docs/models).
+
+### Logos
+
+The 20 starter institutions have a small logo in `public/logos/`, named after the institution's link name (for example `chase.png`). They were taken from each company's own website and are used only to show which company is which. Names and logos belong to their owners, and the footer says Recoursly is not affiliated with them.
+
+To use a different logo, paste an image link into **Logo image link** in `/admin`. To add a logo for a new institution, save a square PNG as `public/logos/<link-name>.png` and add that name to [`src/config/logos.ts`](src/config/logos.ts). Institutions without a logo show their initials.
 
 ## Good to know
 
@@ -188,21 +226,25 @@ If summaries fail with a "model not found" message, set `LLM_MODEL` to a current
 - **"No institutions yet" even though you ran step 3?** Run the check query from step 3. If it doesn't answer `20, 20, 6, true`, follow the "Start again" note under it.
 - **Can't sign in to `/admin`?** The email must match `ADMIN_EMAILS` exactly, and the user must exist in Supabase → Authentication → Users.
 - **Free Supabase projects can pause** after about a week with no activity. If the site stops loading data, open your Supabase dashboard and restore the project.
+- **Deadlines on the coverage check** are counted in whole days using world time (UTC), so close to midnight "days left" can be one day off from your local calendar.
 - **Report an error** is limited to 5 reports an hour per visitor. Reports land in `/admin/submissions` and never change a policy on their own.
 
 ## Project layout
 
 ```
 src/
-  app/            Pages: home, scorecard, bank/[slug], check, admin
+  app/            Pages: home, scorecard, bank/[slug], check, check/result, admin
   components/     Reusable pieces of the pages (ui/ holds shadcn/ui parts)
-  config/         Settings you can tune: scoring, scenarios
+  config/         Settings you can tune: scoring, scenarios, coverage check, logos
   prompts/        One system prompt file per AI task
   lib/
     scoring.ts    Turns a policy into a 0-100 score and a grade
+    coverage-check.ts  The coverage check's rules and deadline maths
     llm/          Small provider-agnostic AI wrapper (Gemini by default)
     supabase/     Database clients (public, signed-in, admin)
     data/         Cached database reads for the public pages
+public/
+  logos/          Logos of the 20 starter institutions
 supabase/
   migrations/     The database tables and security rules
   seed.sql        The 20 starter institutions (all unverified)
