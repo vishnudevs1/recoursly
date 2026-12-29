@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { logoFor } from "@/config/logos";
 import { scorePolicy, type ScoreResult } from "@/lib/scoring";
 import { createPublicClient } from "@/lib/supabase/public";
 import type { InstitutionRow, PolicyRow } from "@/lib/types";
@@ -76,7 +77,7 @@ export async function getScorecard(): Promise<ScorecardEntry[]> {
   cacheLife("minutes");
 
   return data.map(({ policy, ...institution }) => ({
-    institution,
+    institution: { ...institution, logo_url: logoFor(institution.slug, institution.logo_url) },
     policy,
     score: policy ? scorePolicy(policy) : null,
   }));

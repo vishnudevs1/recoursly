@@ -11,6 +11,10 @@ export function SiteFooter() {
             <span className="font-semibold text-white">Important: </span>
             {DISCLAIMER_TEXT}
           </p>
+          <p className="max-w-xl text-xs leading-relaxed text-white/50">
+            Recoursly is independent and is not affiliated with or endorsed by any institution
+            listed. Names and logos belong to their owners and are shown only to identify them.
+          </p>
         </div>
         <nav className="flex flex-col gap-2 text-sm md:items-end" aria-label="Footer">
           <Link href="/scorecard" className="hover:text-white">

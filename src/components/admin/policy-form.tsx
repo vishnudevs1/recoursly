@@ -333,6 +333,9 @@ export function PolicyForm({ institution, policy, llmConfigured }: Props) {
             <Label htmlFor="logo_url">
               Logo image link <span className="font-normal text-muted-foreground">(optional)</span>
             </Label>
+            <p className="text-xs text-muted-foreground">
+              Leave blank to use the built-in logo, if there is one for this institution.
+            </p>
             <Input
               id="logo_url"
               name="logo_url"
