@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { REPORT_FIELDS } from "@/config/report-fields";
 import type { FormState } from "@/hooks/use-server-form";
+import { getSecretKey } from "@/lib/env";
 import { checkRateLimit, getClientFingerprint } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -40,16 +41,22 @@ export async function submitCorrection(formData: FormData): Promise<FormState> {
     };
   }
 
-  if (!process.env.SUPABASE_SECRET_KEY) {
+  if (!getSecretKey()) {
     return { status: "error", message: "Reports aren't set up on this site yet." };
   }
 
   const fingerprint = await getClientFingerprint();
   const allowed = await checkRateLimit(`report:${fingerprint}`, { limit: 5, windowSeconds: 3600 });
-  if (!allowed) {
+  if (allowed === "limited") {
     return {
       status: "error",
       message: "You've sent several reports recently. Please try again in an hour.",
+    };
+  }
+  if (allowed === "unavailable") {
+    return {
+      status: "error",
+      message: "Reports aren't working right now. Please try again later.",
     };
   }
 
@@ -70,7 +77,10 @@ export async function submitCorrection(formData: FormData): Promise<FormState> {
   });
   if (error) {
     console.error(`Could not save submission: ${error.message}`);
-    return { status: "error", message: "Something went wrong saving your report. Please try again." };
+    return {
+      status: "error",
+      message: "Something went wrong saving your report. Please try again.",
+    };
   }
 
   return { status: "success", message: "Thanks! Your report is in our review queue." };

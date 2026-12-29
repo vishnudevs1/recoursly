@@ -59,7 +59,10 @@ export async function getScorecard(): Promise<ScorecardEntry[]> {
     .order("name");
 
   if (error) {
-    const message = `Recoursly could not read the "institutions" table (${error.message}). If this is a new project, run the database migration and seed first (see README).`;
+    const hint = /fetch failed/i.test(error.message)
+      ? "Supabase could not be reached: check NEXT_PUBLIC_SUPABASE_URL and that your Supabase project is not paused."
+      : "If this is a new project, create the tables first (README, step 3).";
+    const message = `Recoursly could not read the "institutions" table (${error.message}). ${hint}`;
     console.error(message);
     throw new Error(message);
   }

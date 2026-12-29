@@ -5,12 +5,18 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 type Limit = { limit: number; windowSeconds: number };
 
+/** "unavailable" means the check itself failed (wrong secret key, or the tables don't exist yet). */
+export type RateLimitResult = "ok" | "limited" | "unavailable";
+
 /**
  * Basic rate limiting backed by the database, so it works across Vercel's
- * serverless instances. Returns true when the caller may continue.
- * If the check itself fails we refuse, so a broken limiter can never drain an API key.
+ * serverless instances. Only continue on "ok": if the check itself fails we
+ * refuse, so a broken limiter can never drain an API key.
  */
-export async function checkRateLimit(key: string, { limit, windowSeconds }: Limit): Promise<boolean> {
+export async function checkRateLimit(
+  key: string,
+  { limit, windowSeconds }: Limit,
+): Promise<RateLimitResult> {
   const supabase = createAdminClient();
   const { data, error } = await supabase.rpc("check_rate_limit", {
     p_key: key,
@@ -19,9 +25,9 @@ export async function checkRateLimit(key: string, { limit, windowSeconds }: Limi
   });
   if (error) {
     console.error(`Rate limit check failed for "${key}": ${error.message}`);
-    return false;
+    return "unavailable";
   }
-  return data === true;
+  return data === true ? "ok" : "limited";
 }
 
 /** A short, anonymous fingerprint of the visitor's IP address (the raw IP is never stored). */

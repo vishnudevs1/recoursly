@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { FormState } from "@/hooks/use-server-form";
 import { isAdminEmail, requireAdmin } from "@/lib/auth";
 import { SCORECARD_TAG } from "@/lib/data/scorecard";
-import { getAdminEmails, isSupabaseConfigured } from "@/lib/env";
+import { getAdminEmails, getSecretKey, isSupabaseConfigured } from "@/lib/env";
 import { isLlmConfigured } from "@/lib/llm";
 import { checkRateLimit, getClientFingerprint } from "@/lib/rate-limit";
 import { generatePolicySummary } from "@/lib/summary";
@@ -21,7 +21,7 @@ import { COVERAGE_LEVELS, INSTITUTION_TYPES, type SubmissionStatus } from "@/lib
 export async function signIn(formData: FormData): Promise<FormState> {
   const missing = [
     !isSupabaseConfigured() && "NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
-    !process.env.SUPABASE_SECRET_KEY && "SUPABASE_SECRET_KEY",
+    !getSecretKey() && "SUPABASE_SECRET_KEY",
     getAdminEmails().length === 0 && "ADMIN_EMAILS",
   ].filter(Boolean);
   if (missing.length) {
@@ -38,8 +38,16 @@ export async function signIn(formData: FormData): Promise<FormState> {
   }
 
   const fingerprint = await getClientFingerprint();
-  if (!(await checkRateLimit(`login:${fingerprint}`, { limit: 10, windowSeconds: 600 }))) {
+  const attempts = await checkRateLimit(`login:${fingerprint}`, { limit: 10, windowSeconds: 600 });
+  if (attempts === "limited") {
     return { status: "error", message: "Too many attempts. Please wait a few minutes." };
+  }
+  if (attempts === "unavailable") {
+    return {
+      status: "error",
+      message:
+        "Couldn't reach your database. Check that SUPABASE_SECRET_KEY is correct and that you created the tables (README, step 3).",
+    };
   }
 
   const supabase = await createSessionClient();
@@ -91,7 +99,11 @@ const optionalUrl = z
 const policySchema = z
   .object({
     institution_id: z.uuid(),
-    name: z.string().trim().min(1, "Name is required.").max(120, "Keep the name under 120 characters."),
+    name: z
+      .string()
+      .trim()
+      .min(1, "Name is required.")
+      .max(120, "Keep the name under 120 characters."),
     type: z.enum(INSTITUTION_TYPES),
     country: z
       .string()
@@ -107,7 +119,8 @@ const policySchema = z
       .string()
       .trim()
       .refine((value) => value === "" || (/^\d{1,4}$/.test(value) && Number(value) <= 3650), {
-        message: "Enter a whole number of days (0 to 3650), or leave it blank if the terms don't say.",
+        message:
+          "Enter a whole number of days (0 to 3650), or leave it blank if the terms don't say.",
       })
       .transform((value) => (value === "" ? null : Number(value))),
     requires_agent_registration: z
@@ -139,16 +152,32 @@ const policySchema = z
     if (!value.verified) return;
     // Nothing goes public without a source link, a title, a date and at least one quote.
     if (!value.source_url) {
-      ctx.addIssue({ code: "custom", path: ["source_url"], message: "Add the source link before marking as verified." });
+      ctx.addIssue({
+        code: "custom",
+        path: ["source_url"],
+        message: "Add the source link before marking as verified.",
+      });
     }
     if (!value.source_title) {
-      ctx.addIssue({ code: "custom", path: ["source_title"], message: "Add the document's title before marking as verified." });
+      ctx.addIssue({
+        code: "custom",
+        path: ["source_title"],
+        message: "Add the document's title before marking as verified.",
+      });
     }
     if (value.key_quotes.length === 0) {
-      ctx.addIssue({ code: "custom", path: ["key_quotes"], message: "Add at least one quote from the terms before marking as verified." });
+      ctx.addIssue({
+        code: "custom",
+        path: ["key_quotes"],
+        message: "Add at least one quote from the terms before marking as verified.",
+      });
     }
     if (!value.last_verified_at) {
-      ctx.addIssue({ code: "custom", path: ["last_verified_at"], message: "Pick the date you checked the terms." });
+      ctx.addIssue({
+        code: "custom",
+        path: ["last_verified_at"],
+        message: "Pick the date you checked the terms.",
+      });
     }
   });
 
@@ -165,10 +194,14 @@ async function generateAndStoreSummary(
       note: "No AI summary yet: add LLM_API_KEY to your environment, then press Regenerate summary.",
     };
   }
-  if (!(await checkRateLimit("llm:summary", { limit: 30, windowSeconds: 3600 }))) {
+  const quota = await checkRateLimit("llm:summary", { limit: 30, windowSeconds: 3600 });
+  if (quota !== "ok") {
     return {
       ok: false,
-      note: "AI summary skipped: the hourly limit of 30 summaries was reached. Try again later.",
+      note:
+        quota === "limited"
+          ? "AI summary skipped: the hourly limit of 30 summaries was reached. Try again later."
+          : "AI summary skipped: the usage limit could not be checked. Try again in a moment.",
     };
   }
   try {
@@ -290,7 +323,8 @@ export async function regenerateSummary(institutionId: string): Promise<FormStat
   if (!policy.verified || policy.key_quotes.length === 0) {
     return {
       status: "error",
-      message: "Summaries are only written for verified policies with at least one quote. Save the policy as verified first.",
+      message:
+        "Summaries are only written for verified policies with at least one quote. Save the policy as verified first.",
     };
   }
 

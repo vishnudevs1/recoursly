@@ -146,8 +146,10 @@ If summaries fail with a "model not found" message, set `LLM_MODEL` to a current
 ## Good to know
 
 - **Edits made directly in Supabase** (in the Table Editor) can take about a minute to show on the site. Edits made in `/admin` show immediately.
-- **"Connect your database" message?** The site can't find your Supabase keys. Check `.env.local` and restart `npm run dev`.
+- **"Connect your database" message?** The site can't find your Supabase keys, or `.env.local` still has the sample values. Fill them in and restart `npm run dev`.
+- **"Something went wrong" page, or a Vercel build that fails with `could not read the "institutions" table`?** The keys are set but the database isn't ready. Check the Supabase URL, and make sure you ran step 3.
 - **Can't sign in to `/admin`?** The email must match `ADMIN_EMAILS` exactly, and the user must exist in Supabase → Authentication → Users.
+- **Free Supabase projects can pause** after about a week with no activity. If the site stops loading data, open your Supabase dashboard and restore the project.
 - **Report an error** is limited to 5 reports an hour per visitor. Reports land in `/admin/submissions` and never change a policy on their own.
 
 ## Project layout

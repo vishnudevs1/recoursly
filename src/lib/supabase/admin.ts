@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
-import { getSupabaseEnv } from "@/lib/env";
+import { getSecretKey, getSupabaseEnv } from "@/lib/env";
 
 /**
  * Full-access client that bypasses the database's security rules.
@@ -9,7 +9,7 @@ import { getSupabaseEnv } from "@/lib/env";
  */
 export function createAdminClient() {
   const { url } = getSupabaseEnv();
-  const secretKey = process.env.SUPABASE_SECRET_KEY;
+  const secretKey = getSecretKey();
   if (!secretKey) {
     throw new Error("SUPABASE_SECRET_KEY is missing. Add it to .env.local (see README).");
   }
