@@ -22,6 +22,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <Link href="/admin/submissions" className={linkClass}>
             Submissions
           </Link>
+          <Link href="/admin/research" className={linkClass}>
+            Research
+          </Link>
         </nav>
         <form action={signOut}>
           <Button type="submit" variant="outline" size="lg">

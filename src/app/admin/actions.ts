@@ -9,10 +9,11 @@ import { SCORECARD_TAG } from "@/lib/data/scorecard";
 import { getAdminEmails, getSecretKey, isSupabaseConfigured } from "@/lib/env";
 import { isLlmConfigured } from "@/lib/llm";
 import { checkRateLimit, getClientFingerprint } from "@/lib/rate-limit";
+import { RESEARCH_POLICIES, type ResearchedPolicy } from "@/lib/data/research-policies";
 import { generatePolicySummary } from "@/lib/summary";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createSessionClient } from "@/lib/supabase/server";
-import { COVERAGE_LEVELS, INSTITUTION_TYPES, type SubmissionStatus } from "@/lib/types";
+import { COVERAGE_LEVELS, INSTITUTION_TYPES, type CoverageLevel, type SubmissionStatus } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
 // Sign in / sign out
@@ -336,6 +337,58 @@ export async function regenerateSummary(institutionId: string): Promise<FormStat
 
   updateTag(SCORECARD_TAG);
   return { status: summary.ok ? "success" : "error", message: summary.note };
+}
+
+// ---------------------------------------------------------------------------
+// Researched policies (all 20 at once)
+// ---------------------------------------------------------------------------
+
+export async function applyResearchedPolicies(): Promise<FormState> {
+  await requireAdmin();
+  const supabase = createAdminClient();
+
+  const { data: institutions, error: institutionsError } = await supabase
+    .from("institutions")
+    .select("id, slug");
+  if (institutionsError) {
+    return { status: "error", message: `Could not load the institutions: ${institutionsError.message}` };
+  }
+  const idBySlug = new Map(institutions.map((item) => [item.slug, item.id]));
+  const missing = RESEARCH_POLICIES.filter((policy) => !idBySlug.has(policy.slug));
+  if (missing.length > 0) {
+    return {
+      status: "error",
+      message: `These institutions are missing from your database: ${missing.map((p) => p.slug).join(", ")}. Run the seed step from the README first.`,
+    };
+  }
+
+  const rows = RESEARCH_POLICIES.map((policy: ResearchedPolicy) => ({
+    institution_id: idBySlug.get(policy.slug)!,
+    covers_agent_errors: policy.coversAgentErrors as CoverageLevel,
+    covers_unauthorized_agent: policy.coversUnauthorizedAgent as CoverageLevel,
+    covers_merchant_disputes_for_agent_buys: policy.coversMerchantDisputes as CoverageLevel,
+    dispute_window_days: policy.disputeWindowDays,
+    requires_agent_registration: policy.requiresAgentRegistration,
+    key_quotes: policy.keyQuotes,
+    source_url: policy.sourceUrl,
+    source_title: policy.sourceTitle,
+    last_verified_at: `${policy.verifiedOn}T00:00:00Z`,
+    verified: true,
+    notes: policy.notes,
+    summary: null,
+    summary_generated_at: null,
+  }));
+
+  const { error } = await supabase.from("policies").upsert(rows, { onConflict: "institution_id" });
+  if (error) {
+    return { status: "error", message: `Could not load the researched policies: ${error.message}` };
+  }
+
+  updateTag(SCORECARD_TAG);
+  return {
+    status: "success",
+    message: `Loaded ${rows.length} verified policies with their quotes and source links. The public pages now show grades.`,
+  };
 }
 
 // ---------------------------------------------------------------------------
