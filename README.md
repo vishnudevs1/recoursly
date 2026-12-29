@@ -42,13 +42,50 @@ npm install
 
 ### 3. Create the tables and add the 20 banks
 
-The easiest way is to paste two files into Supabase:
+1. In your terminal, inside the `recoursly` folder, copy both setup files to your clipboard with one command.
 
-1. In your Supabase project, open **SQL Editor** and click **New query**.
-2. Open [`supabase/migrations/20261229000000_init.sql`](supabase/migrations/20261229000000_init.sql) in this repo, copy everything, paste it into the editor and click **Run**. This creates the tables.
-3. Click **New query** again, then do the same with [`supabase/seed.sql`](supabase/seed.sql). This adds the 20 unverified banks.
+   Windows (PowerShell):
 
-Check it worked: open **Table Editor**. You should see `institutions` with 20 rows and `policies` with 20 rows.
+   ```powershell
+   Get-Content supabase\migrations\20261229000000_init.sql, supabase\seed.sql | Set-Clipboard
+   ```
+
+   Mac:
+
+   ```bash
+   cat supabase/migrations/20261229000000_init.sql supabase/seed.sql | pbcopy
+   ```
+
+   The first file creates the tables and security rules. The second adds the 20 unverified banks.
+
+2. In your Supabase project, open **SQL Editor**, click **New query**, paste with `Ctrl+V` and click **Run**. Supabase should answer "Success. No rows returned".
+
+3. Check it worked. Click **New query** again, paste this and run it:
+
+   ```sql
+   select
+     (select count(*) from public.institutions) as banks,
+     (select count(*) from public.policies) as policies,
+     (select count(*) from pg_policies where schemaname = 'public') as security_rules,
+     has_table_privilege('anon', 'public.institutions', 'select') as visitors_can_read;
+   ```
+
+   The answer should be `20, 20, 6, true`.
+
+<details>
+<summary>Different numbers, or the site says "No institutions yet"? Start again</summary>
+
+The setup only ran partly (for example, only part of the text was pasted). If you have **not** saved any real policies yet, the simplest fix is to wipe the Recoursly tables and repeat steps 1 to 3. Run this in the SQL Editor first:
+
+```sql
+drop table if exists public.rate_limits, public.submissions, public.disputes, public.policies, public.institutions cascade;
+drop function if exists public.check_rate_limit(text, integer, integer), public.set_updated_at() cascade;
+drop type if exists public.institution_type, public.coverage_level, public.dispute_reason, public.submission_status cascade;
+```
+
+**This deletes every Recoursly table and everything in it.** Never run it once you have real policies saved. Your admin login is not affected.
+
+</details>
 
 <details>
 <summary>Prefer the command line? (optional)</summary>
@@ -148,6 +185,7 @@ If summaries fail with a "model not found" message, set `LLM_MODEL` to a current
 - **Edits made directly in Supabase** (in the Table Editor) can take about a minute to show on the site. Edits made in `/admin` show immediately.
 - **"Connect your database" message?** The site can't find your Supabase keys, or `.env.local` still has the sample values. Fill them in and restart `npm run dev`.
 - **"Something went wrong" page, or a Vercel build that fails with `could not read the "institutions" table`?** The keys are set but the database isn't ready. Check the Supabase URL, and make sure you ran step 3.
+- **"No institutions yet" even though you ran step 3?** Run the check query from step 3. If it doesn't answer `20, 20, 6, true`, follow the "Start again" note under it.
 - **Can't sign in to `/admin`?** The email must match `ADMIN_EMAILS` exactly, and the user must exist in Supabase → Authentication → Users.
 - **Free Supabase projects can pause** after about a week with no activity. If the site stops loading data, open your Supabase dashboard and restore the project.
 - **Report an error** is limited to 5 reports an hour per visitor. Reports land in `/admin/submissions` and never change a policy on their own.
