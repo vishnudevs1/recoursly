@@ -109,7 +109,8 @@ export function ScorecardTable({ rows }: { rows: ScorecardRow[] }) {
       <div className="rounded-2xl border border-dashed bg-card p-8 text-center">
         <p className="font-heading text-lg font-bold">No institutions yet</p>
         <p className="mt-1 text-sm text-muted-foreground">
-          The database is empty. Run the seed step from the README to load the starter list.
+          The database is empty. Run the seed step from the README to load the starter list. Just
+          did that? Wait a few seconds and reload this page.
         </p>
       </div>
     );

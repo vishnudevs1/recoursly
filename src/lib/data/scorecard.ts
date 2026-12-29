@@ -37,10 +37,10 @@ export type ScorecardEntry = {
 /**
  * Every institution with its verified policy (if any) and score.
  * Cached for about a minute and refreshed instantly after an admin save.
+ * Errors are never cached.
  */
 export async function getScorecard(): Promise<ScorecardEntry[]> {
   "use cache";
-  cacheLife("minutes");
   cacheTag(SCORECARD_TAG);
 
   const supabase = createPublicClient();
@@ -66,6 +66,14 @@ export async function getScorecard(): Promise<ScorecardEntry[]> {
     console.error(message);
     throw new Error(message);
   }
+
+  if (data.length === 0) {
+    // An empty database means setup is still in progress: look again every few
+    // seconds so the starter list shows up soon after it is loaded.
+    cacheLife({ stale: 300, revalidate: 5, expire: 3600 });
+    return [];
+  }
+  cacheLife("minutes");
 
   return data.map(({ policy, ...institution }) => ({
     institution,
